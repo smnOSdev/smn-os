@@ -25,6 +25,9 @@ if [ -b /dev/vda ]; then
   if ! grep -q " /mnt/data " /proc/mounts; then
     if mount -t ext4 /dev/vda /mnt/data 2>/dev/null; then
       echo "smn: mounted /dev/vda on /mnt/data"
+    if [ -x /bin/smn-log ]; then
+      /bin/smn-log "boot: mounted /dev/vda on /mnt/data" >/dev/null 2>&1 || true
+    fi
     else
       echo "smn: warn - failed to mount /dev/vda"
     fi
@@ -32,7 +35,7 @@ if [ -b /dev/vda ]; then
 fi
 
 echo "================================="
-echo "   Welcome to SMN OS v0.2!       "
+echo "   Welcome to SMN OS v0.4!       "
 echo "================================="
 
 exec setsid cttyhack /bin/sh -l
