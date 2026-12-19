@@ -24,3 +24,7 @@ rootfs/root/
 !rootfs/usr/share/
 !rootfs/usr/share/udhcpc/
 !rootfs/usr/share/udhcpc/default.script
+
+# Оставляем только скрипт DHCP, бинарники BusyBox в usr игнорируем
+rootfs/usr/bin/
+rootfs/usr/sbin/
