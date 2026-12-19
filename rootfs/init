@@ -11,8 +11,10 @@ if [ -f /etc/hostname ]; then
   hostname -F /etc/hostname
 fi
 
+ip link set lo up 2>/dev/null || ifconfig lo up 2>/dev/null || true
+
 echo "================================="
 echo "   Welcome to SMN OS v0.2!       "
 echo "================================="
 
-exec /bin/sh -l
+exec setsid cttyhack /bin/sh -l
