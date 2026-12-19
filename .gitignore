@@ -28,3 +28,4 @@ rootfs/root/
 # Оставляем только скрипт DHCP, бинарники BusyBox в usr игнорируем
 rootfs/usr/bin/
 rootfs/usr/sbin/
+!rootfs/bin/smn-check
