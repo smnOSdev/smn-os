@@ -1,0 +1,10 @@
+#!/bin/sh
+mount -t proc none /proc
+mount -t sysfs none /sys
+mount -t devtmpfs none /dev
+
+echo "================================="
+echo "   Welcome to SMN OS v0.2!       "
+echo "================================="
+
+exec /bin/sh

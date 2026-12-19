@@ -1,17 +1,10 @@
 #!/bin/bash
 set -e
 
+cd ~/smn-os/rootfs
+find . -print0 | cpio --null -o --format=newc | gzip -9 > ~/smn-os/initramfs.cpio.gz
 cd ~/smn-os
 
-# Пересборка init
-aarch64-linux-gnu-gcc -static -O2 -o rootfs/init rootfs/init.c
-
-# Пересборка initramfs
-cd rootfs
-echo "init" | cpio -H newc -o | gzip > ../initramfs.cpio.gz
-cd ..
-
-# Запуск в QEMU
 qemu-system-aarch64 \
   -M virt \
   -cpu cortex-a53 \
