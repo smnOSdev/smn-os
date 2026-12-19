@@ -24,4 +24,6 @@ qemu-system-aarch64 \
   -initrd "$ROOT_DIR/initramfs.cpio.gz" \
   -netdev user,id=net0 \
   -device virtio-net-device,netdev=net0 \
+  -drive file="$ROOT_DIR/images/disk.img",if=none,id=hd0,format=raw \
+  -device virtio-blk-device,drive=hd0 \
   -append "console=ttyAMA0 rdinit=/init"

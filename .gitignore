@@ -29,3 +29,4 @@ rootfs/root/
 rootfs/usr/bin/
 rootfs/usr/sbin/
 !rootfs/bin/smn-check
+images/
