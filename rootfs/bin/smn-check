@@ -18,5 +18,7 @@ check "dev mounted" grep -q " /dev " /proc/mounts
 check "lo up" ip -o link show dev lo | grep -q "UP"
 check "eth0 ip" ip -4 -o addr show dev eth0 | grep -q "inet "
 check "default route" ip route | grep -q "^default "
+check "vda present" test -b /dev/vda
+check "data mounted" grep -q " /mnt/data " /proc/mounts
 
 exit "$fail"

@@ -7,3 +7,12 @@ if ip link show eth0 >/dev/null 2>&1; then
     udhcpc -i eth0 -s /usr/share/udhcpc/default.script -n -q 2>/dev/null || true
   fi
 fi
+
+if [ -b /dev/vda ]; then
+  mkdir -p /mnt/data
+  if mount -t ext4 /dev/vda /mnt/data 2>/dev/null; then
+    echo "smn: mounted /dev/vda on /mnt/data"
+  else
+    echo "smn: warn - failed to mount /dev/vda"
+  fi
+fi

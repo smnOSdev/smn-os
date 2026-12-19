@@ -20,6 +20,17 @@ if ip link show eth0 >/dev/null 2>&1; then
   fi
 fi
 
+if [ -b /dev/vda ]; then
+  mkdir -p /mnt/data
+  if ! grep -q " /mnt/data " /proc/mounts; then
+    if mount -t ext4 /dev/vda /mnt/data 2>/dev/null; then
+      echo "smn: mounted /dev/vda on /mnt/data"
+    else
+      echo "smn: warn - failed to mount /dev/vda"
+    fi
+  fi
+fi
+
 echo "================================="
 echo "   Welcome to SMN OS v0.2!       "
 echo "================================="
