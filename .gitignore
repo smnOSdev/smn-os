@@ -30,3 +30,4 @@ rootfs/usr/bin/
 rootfs/usr/sbin/
 !rootfs/bin/smn-check
 images/
+!rootfs/bin/smn-log
