@@ -18,3 +18,9 @@ rootfs/sys/
 rootfs/dev/
 rootfs/tmp/
 rootfs/root/
+
+# Скрипт DHCP внутри rootfs
+!rootfs/usr/
+!rootfs/usr/share/
+!rootfs/usr/share/udhcpc/
+!rootfs/usr/share/udhcpc/default.script

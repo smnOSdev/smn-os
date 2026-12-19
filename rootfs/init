@@ -13,6 +13,13 @@ fi
 
 ip link set lo up 2>/dev/null || ifconfig lo up 2>/dev/null || true
 
+if ip link show eth0 >/dev/null 2>&1; then
+  ip link set eth0 up 2>/dev/null || true
+  if command -v udhcpc >/dev/null 2>&1; then
+    udhcpc -i eth0 -n -q 2>/dev/null || true
+  fi
+fi
+
 echo "================================="
 echo "   Welcome to SMN OS v0.2!       "
 echo "================================="

@@ -1,0 +1,13 @@
+#!/bin/sh
+case "$1" in
+  deconfig)
+    ip addr flush dev "$interface"
+    ip link set "$interface" up
+    ;;
+  bound|renew)
+    ip addr add "$ip/${subnet:-24}" dev "$interface"
+    if [ -n "$router" ]; then
+      ip route add default via "$router"
+    fi
+    ;;
+esac
