@@ -1,11 +1,6 @@
 #!/bin/sh
-echo "=== SMN OS System Info ==="
-if [ -f /etc/os-release ]; then
-  . /etc/os-release
-  echo "OS:       $PRETTY_NAME"
-fi
-echo "Hostname: $(hostname)"
-echo "Kernel:   $(uname -srm)"
-echo "Uptime:   $(cut -d' ' -f1 /proc/uptime)s"
-echo "Memory:"
-awk '/MemTotal|MemAvailable|MemFree/ {printf "  %-13s %s %s\n", $1, $2, $3}' /proc/meminfo
+echo "=== SMN OS sysinfo ==="
+uname -srmo
+uptime -p 2>/dev/null || cat /proc/uptime
+awk '/MemTotal|MemAvailable/ {printf "%-14s %s\n", $1, $2" "$3}' /proc/meminfo
+ip -4 -o addr show dev eth0 2>/dev/null | awk '{print "eth0 IP:       " $4}'
