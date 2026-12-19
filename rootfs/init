@@ -3,8 +3,16 @@ mount -t proc none /proc
 mount -t sysfs none /sys
 mount -t devtmpfs none /dev
 
+export HOME=/root
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mkdir -p /root
+
+if [ -f /etc/hostname ]; then
+  hostname -F /etc/hostname
+fi
+
 echo "================================="
 echo "   Welcome to SMN OS v0.2!       "
 echo "================================="
 
-exec /bin/sh
+exec /bin/sh -l
