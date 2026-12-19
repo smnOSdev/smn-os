@@ -1,0 +1,20 @@
+# Исходники и артефакты сборки
+kernel/
+busybox/
+initramfs.cpio.gz
+*.cpio
+*.cpio.gz
+*.o
+*.ko
+
+# Распакованный BusyBox внутри rootfs (оставляем свои конфиги и скрипты)
+rootfs/bin/*
+!rootfs/bin/sysinfo
+rootfs/sbin/
+rootfs/usr/
+rootfs/linuxrc
+rootfs/proc/
+rootfs/sys/
+rootfs/dev/
+rootfs/tmp/
+rootfs/root/
