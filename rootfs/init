@@ -3,6 +3,10 @@ mount -t proc none /proc
 mount -t sysfs none /sys
 mount -t devtmpfs none /dev
 
+mkdir -p /dev/pts /tmp
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs -o nosuid,nodev,size=64M tmpfs /tmp 2>/dev/null || true
+
 export HOME=/root
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mkdir -p /root
@@ -35,8 +39,8 @@ fi
 if [ -n "$DATA_DEV" ]; then
   mkdir -p /mnt/data
   if ! grep -q " /mnt/data " /proc/mounts; then
-    if mount -t ext4 "$DATA_DEV" /mnt/data 2>/dev/null; then
-      echo "smn: mounted $DATA_DEV on /mnt/data"
+    if mount -t ext4 -o nosuid,nodev,noatime "$DATA_DEV" /mnt/data 2>/dev/null; then
+      echo "smn: mounted $DATA_DEV on /mnt/data (nosuid,nodev,noatime)"
       if [ -x /bin/smn-log ]; then
         /bin/smn-log "boot: mounted $DATA_DEV on /mnt/data" >/dev/null 2>&1 || true
       fi
@@ -47,7 +51,7 @@ if [ -n "$DATA_DEV" ]; then
 fi
 
 echo "================================="
-echo "   Welcome to SMN OS v0.4!       "
+echo "   Welcome to SMN OS v0.5!       "
 echo "================================="
 
 exec setsid cttyhack /bin/sh -l
