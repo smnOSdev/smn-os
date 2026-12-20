@@ -25,7 +25,7 @@ if ip link show eth0 >/dev/null 2>&1; then
 fi
 
 DATA_DEV=""
-for cand in /dev/disk/by-label/SMN_DATA /dev/sda2 /dev/sdb2 /dev/vda; do
+for cand in /dev/disk/by-label/SMN_DATA /dev/sda2 /dev/sdb2 /dev/vda /dev/sda; do
   if [ -b "$cand" ]; then
     DATA_DEV="$cand"
     break
