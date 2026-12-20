@@ -41,8 +41,8 @@ if [ -n "$DATA_DEV" ]; then
   if ! grep -q " /mnt/data " /proc/mounts; then
     if mount -t ext4 -o nosuid,nodev,noatime "$DATA_DEV" /mnt/data 2>/dev/null; then
       echo "smn: mounted $DATA_DEV on /mnt/data (nosuid,nodev,noatime)"
-      if [ -x /bin/smn-log ]; then
-        /bin/smn-log "boot: mounted $DATA_DEV on /mnt/data" >/dev/null 2>&1 || true
+      if [ -x /usr/local/bin/smn-log ]; then
+        smn-log "boot: mounted $DATA_DEV on /mnt/data" >/dev/null 2>&1 || true
       fi
     else
       echo "smn: warn - failed to mount $DATA_DEV"
