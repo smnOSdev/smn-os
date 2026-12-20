@@ -1,13 +1,23 @@
 #!/bin/sh
 case "$1" in
-  deconfig)
-    ip addr flush dev "$interface"
-    ip link set "$interface" up
-    ;;
-  bound|renew)
-    ip addr add "$ip/${subnet:-24}" dev "$interface"
-    if [ -n "$router" ]; then
-      ip route add default via "$router"
-    fi
-    ;;
+deconfig)
+ip addr flush dev "$interface"
+ip link set "$interface" up
+;;
+bound|renew)
+ip addr add "$ip/${subnet:-24}" dev "$interface"
+if [ -n "$router" ]; then
+  ip route add default via "$router"
+fi
+if [ -w /etc ]; then
+  : > /etc/resolv.conf
+  if [ -n "$dns" ]; then
+    for ns in $dns; do
+      echo "nameserver $ns" >> /etc/resolv.conf
+    done
+  else
+    printf "nameserver 10.0.2.3\nnameserver 1.1.1.1\n" > /etc/resolv.conf
+  fi
+fi
+;;
 esac

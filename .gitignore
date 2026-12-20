@@ -31,3 +31,6 @@ rootfs/usr/sbin/
 !rootfs/bin/smn-check
 images/
 !rootfs/bin/smn-log
+build-arm64/
+build-x86_64/
+*.bak

@@ -8,7 +8,7 @@ mount -t devpts devpts /dev/pts 2>/dev/null || true
 mount -t tmpfs -o nosuid,nodev,size=64M tmpfs /tmp 2>/dev/null || true
 
 export HOME=/root
-export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 mkdir -p /root
 
 if [ -f /etc/hostname ]; then
@@ -50,8 +50,5 @@ if [ -n "$DATA_DEV" ]; then
   fi
 fi
 
-echo "================================="
-echo "   Welcome to SMN OS v0.5!       "
-echo "================================="
-
+command -v smn-info >/dev/null 2>&1 && smn-info
 exec setsid cttyhack /bin/sh -l

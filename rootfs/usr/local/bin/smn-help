@@ -1,0 +1,8 @@
+#!/bin/sh
+echo "SMN OS commands:"
+echo "  smn-info        - show system status"
+echo "  smn-log         - append boot/status entry to /mnt/data/smn-boot.log"
+echo "  smn-net [up]    - show network status or bring up eth0 via DHCP"
+echo "  smn-help        - show this help"
+echo "  poweroff        - turn off system"
+echo "  reboot          - reboot system"

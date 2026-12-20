@@ -1,0 +1,33 @@
+#!/bin/sh
+PLAIN=0
+[ "$1" = "--plain" ] && PLAIN=1
+
+if [ "$PLAIN" -eq 0 ] && [ -t 1 ]; then
+    B='\033[1m'
+    C='\033[1;36m'
+    G='\033[1;32m'
+    Y='\033[1;33m'
+    R='\033[0m'
+else
+    B='' C='' G='' Y='' R=''
+fi
+
+UPTIME=$(awk '{print $1}' /proc/uptime 2>/dev/null || echo "0")
+KERNEL=$(uname -r 2>/dev/null || echo "unknown")
+ARCH=$(uname -m 2>/dev/null || echo "unknown")
+MEM_FREE=$(awk '/MemAvailable:/ {printf "%.0f MB", $2/1024}' /proc/meminfo 2>/dev/null || echo "n/a")
+if grep -q " /mnt/data " /proc/mounts 2>/dev/null; then
+    DATA_STATUS="${G}MOUNTED${R}"
+else
+    DATA_STATUS="${Y}NOT MOUNTED${R}"
+fi
+
+printf "%b\n" "${C}=================================${R}"
+printf "%b\n" "${B}${G}   WELCOME TO SMN OS v0.6${R} (dev)"
+printf "%b\n" "${C}=================================${R}"
+printf "%b\n" "Kernel : ${B}${KERNEL}${R}"
+printf "%b\n" "Arch   : ${B}${ARCH}${R}"
+printf "%b\n" "Uptime : ${UPTIME} s"
+printf "%b\n" "Memory : ${MEM_FREE} free"
+printf "%b\n" "Data   : /mnt/data [${DATA_STATUS}]"
+printf "%b\n" "${C}=================================${R}"

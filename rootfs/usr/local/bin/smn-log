@@ -1,0 +1,11 @@
+#!/bin/sh
+LOG="/mnt/data/smn-boot.log"
+if ! grep -q " /mnt/data " /proc/mounts; then
+echo "smn-log: /mnt/data is not mounted" >&2
+exit 1
+fi
+UPTIME=$(cut -d' ' -f1 /proc/uptime)
+KERNEL=$(uname -sr)
+LINE="uptime=${UPTIME}s kernel=${KERNEL} status=ok"
+echo "$LINE" >> "$LOG"
+echo "logged to $LOG: $LINE"
