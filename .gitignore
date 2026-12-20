@@ -34,3 +34,4 @@ images/
 build-arm64/
 build-x86_64/
 *.bak
+__pycache__/
