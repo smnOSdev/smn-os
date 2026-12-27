@@ -12,7 +12,7 @@ TARGET = $(BUILD_DIR)/smn-core
 
 all: $(TARGET)
 
-$(TARGET): smn-core.c
+$(TARGET): smn-core.c smn-services.c smn-services.h
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) $< -o $@
+	$(CC) $(CFLAGS) smn-core.c smn-services.c -o $@
 	@echo "SMN CORE ARM64 BUILD SUCCESS"

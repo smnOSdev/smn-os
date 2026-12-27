@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "smn-services.h"
 
 static sigset_t watched;
 static int power_request;
@@ -44,7 +45,7 @@ static int setup_signals(void)
     return 0;
 }
 
-static int run_process(char *const argv[])
+static pid_t spawn_process(char *const argv[])
 {
     pid_t pid = fork();
 
@@ -73,7 +74,19 @@ static int run_process(char *const argv[])
     printf("SMN CORE: started %s, PID=%ld\n",
            argv[0], (long)pid);
 
+    return pid;
+}
+
+static int run_process(char *const argv[])
+{
+    pid_t pid = spawn_process(argv);
+
+    if (pid < 0)
+        return -1;
+
     for (;;) {
+        smn_services_start_due(spawn_process);
+
         int status;
         pid_t child = waitpid(-1, &status, WNOHANG);
 
@@ -84,6 +97,8 @@ static int run_process(char *const argv[])
             else if (WIFSIGNALED(status))
                 printf("SMN CORE: PID=%ld terminated, signal=%d\n",
                        (long)child, WTERMSIG(status));
+
+            smn_services_reaped(child);
 
             if (child == pid)
                 return status;
@@ -99,14 +114,20 @@ static int run_process(char *const argv[])
             return -1;
         }
 
-        int sig = sigwaitinfo(&watched, NULL);
+        struct timespec timeout;
+        int sig;
+
+        if (smn_services_timeout(&timeout))
+            sig = sigtimedwait(&watched, NULL, &timeout);
+        else
+            sig = sigwaitinfo(&watched, NULL);
 
         if (sig == SIGTERM || sig == SIGUSR2) {
             power_request = sig;
             return -1;
         }
 
-        if (sig < 0 && errno != EINTR) {
+        if (sig < 0 && errno != EINTR && errno != EAGAIN) {
             perror("SMN CORE: sigwaitinfo");
             return -1;
         }
@@ -187,7 +208,7 @@ int main(void)
             sleep(1);
     }
 
-    puts("SMN CORE v0.2");
+    puts("SMN CORE v0.3");
     puts("SMN CORE: PID 1 running");
 
     struct stat fb;
