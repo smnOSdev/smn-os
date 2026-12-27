@@ -35,3 +35,11 @@ build-arm64/
 build-x86_64/
 *.bak
 __pycache__/
+
+/build-host/
+
+*.before-*
+
+/mobile/ui/home/host_preview
+
+/mobile/ui/home/smn-home-preview*.ppm
