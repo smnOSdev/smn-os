@@ -1,0 +1,86 @@
+#!/bin/sh
+mount -t proc none /proc
+mount -t sysfs none /sys
+mount -t devtmpfs none /dev
+
+mkdir -p /dev/pts /tmp
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs -o nosuid,nodev,size=64M tmpfs /tmp 2>/dev/null || true
+
+export HOME=/root
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
+mkdir -p /root
+
+if [ -f /etc/hostname ]; then
+  hostname -F /etc/hostname
+fi
+
+ip link set lo up 2>/dev/null || ifconfig lo up 2>/dev/null || true
+
+if ip link show eth0 >/dev/null 2>&1; then
+  ip link set eth0 up 2>/dev/null || true
+  if command -v udhcpc >/dev/null 2>&1; then
+    udhcpc -i eth0 -n -q 2>/dev/null || true
+  fi
+fi
+
+# Mount only the designated SMN data filesystem.
+DATA_DEV=""
+
+if command -v blkid >/dev/null 2>&1; then
+    DATA_DEV="$(blkid 2>/dev/null | awk '
+    {
+        label=0
+        ext4=0
+        for (i=2; i<=NF; i++) {
+            if ($i == "LABEL=\"SMN_DATA\"") label=1
+            if ($i == "TYPE=\"ext4\"") ext4=1
+        }
+        if (label && ext4) {
+            sub(/:$/, "", $1)
+            device=$1
+            count++
+        }
+    }
+    END {
+        if (count == 1) print device
+    }')"
+fi
+
+if [ -n "$DATA_DEV" ] && [ -b "$DATA_DEV" ]; then
+    mkdir -p /mnt/data
+
+    if ! grep -q " /mnt/data " /proc/mounts; then
+        if mount -t ext4 -o nosuid,nodev,noatime \
+            "$DATA_DEV" /mnt/data; then
+
+            echo "smn: mounted verified SMN_DATA: $DATA_DEV"
+
+            if command -v smn-log >/dev/null 2>&1; then
+                smn-log "boot: mounted $DATA_DEV" || true
+            fi
+        else
+            echo "smn: warning - SMN_DATA mount failed"
+        fi
+    fi
+else
+    echo "smn: no unique SMN_DATA ext4 filesystem found"
+    echo "smn: running without persistent storage"
+fi
+
+command -v smn-info >/dev/null 2>&1 && smn-info
+# Start SMN Home after the data partition is mounted.
+i=0
+while [ ! -c /dev/fb0 ] && [ "$i" -lt 15 ]; do
+  sleep 1
+  i=$((i + 1))
+done
+
+if [ -c /dev/fb0 ] && [ -x /bin/smn-home ]; then
+  echo "smn: starting SMN Home"
+  /bin/smn-home || echo "smn: SMN Home failed"
+else
+  echo "smn: framebuffer unavailable"
+fi
+
+exec setsid cttyhack /bin/sh -l
