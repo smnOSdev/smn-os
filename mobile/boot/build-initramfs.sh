@@ -95,6 +95,7 @@ install -m 0755 \
 install -m 0755 "$ROOT/mobile/boot/init" "$STAGE/init"
 install -m 0755 "$HOME_BIN" "$STAGE/bin/smn-home"
 install -m 0755 "$CORE_BIN" "$STAGE/bin/smn-core"
+install -m 0755 "$ROOT/mobile/core/smnctl" "$STAGE/bin/smnctl"
 
 # Interface resources.
 install -m 0644 "$HOME_SRC/fonts/"*.ttf "$STAGE/usr/share/smn/"

@@ -67,6 +67,12 @@ case "$MODE" in
         ;;
 esac
 
+REBOOT_ARGS=(-no-reboot)
+
+if [ "${SMN_ALLOW_REBOOT:-0}" = "1" ]; then
+    REBOOT_ARGS=()
+fi
+
 exec qemu-system-aarch64 \
     -accel tcg,thread=multi \
     -machine virt \
@@ -83,4 +89,4 @@ exec qemu-system-aarch64 \
     -display gtk,zoom-to-fit=off,keep-aspect-ratio=on \
     -serial stdio \
     -monitor none \
-    -no-reboot
+    "${REBOOT_ARGS[@]}"

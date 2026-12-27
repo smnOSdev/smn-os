@@ -1,0 +1,19 @@
+#!/bin/sh
+
+if [ "$(readlink /proc/1/exe 2>/dev/null)" != "/bin/smn-core" ]; then
+    echo "smnctl: SMN Core is not running as PID 1"
+    exit 1
+fi
+
+case "${1:-}" in
+    poweroff)
+        kill -USR2 1
+        ;;
+    reboot)
+        kill -TERM 1
+        ;;
+    *)
+        echo "Usage: smnctl [poweroff|reboot]"
+        exit 1
+        ;;
+esac
