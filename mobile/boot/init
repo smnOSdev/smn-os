@@ -76,11 +76,5 @@ while [ ! -c /dev/fb0 ] && [ "$i" -lt 15 ]; do
   i=$((i + 1))
 done
 
-if [ -c /dev/fb0 ] && [ -x /bin/smn-home ]; then
-  echo "smn: starting SMN Home"
-  /bin/smn-home || echo "smn: SMN Home failed"
-else
-  echo "smn: framebuffer unavailable"
-fi
-
-exec setsid cttyhack /bin/sh -l
+echo "smn: starting SMN Core"
+exec /bin/smn-core

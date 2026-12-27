@@ -14,15 +14,19 @@ mkdir -p "$BUILD"
 echo "===== SMN ARM64 BUILD ====="
 
 make -C "$HOME_SRC"
+make -C "$ROOT/mobile/core"
 
 BUSYBOX="$BASE/bin/busybox"
 HOME_BIN="$BUILD/home/smn-home"
+CORE_BIN="$BUILD/core/smn-core"
 
 test -x "$BUSYBOX"
 test -x "$HOME_BIN"
+test -x "$CORE_BIN"
 
 file "$BUSYBOX" | grep 'ARM aarch64'
 file "$HOME_BIN" | grep 'ARM aarch64'
+file "$CORE_BIN" | grep 'ARM aarch64'
 
 sh -n "$ROOT/mobile/boot/init"
 
@@ -90,6 +94,7 @@ install -m 0755 \
 # SMN boot and graphical shell.
 install -m 0755 "$ROOT/mobile/boot/init" "$STAGE/init"
 install -m 0755 "$HOME_BIN" "$STAGE/bin/smn-home"
+install -m 0755 "$CORE_BIN" "$STAGE/bin/smn-core"
 
 # Interface resources.
 install -m 0644 "$HOME_SRC/fonts/"*.ttf "$STAGE/usr/share/smn/"
