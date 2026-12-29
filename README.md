@@ -1,224 +1,121 @@
 # SMN OS
 
-**A lightweight Linux-based operating system built step by step.**
+![SMN OS — building a new mobile OS](docs/media/banner.jpg)
 
-SMN OS is an experimental operating system project focused on low-level system development, Linux kernel integration, boot processes, initramfs, storage management, and custom user interfaces.
+**An independently developed Linux-based mobile operating system.**
 
-The project is currently under active development, with x86_64 and experimental ARM64 development targets.
+SMN OS combines the Linux kernel with a custom boot environment, system supervisor, graphics engine, mobile shell and application runtime. The goal is a responsive, distinctive mobile experience with translucent, layered interfaces — built with performance in mind.
 
-## Project Information
+The mobile prototype is under active development on the `mobile-dev` branch. It currently runs on ARM64 in QEMU, not on physical smartphones. The earlier x86_64 system remains on [main](https://github.com/smnOSdev/smn-os/tree/main).
 
-- **Version:** 0.6-dev
-- **Primary Architecture:** x86_64
-- **Experimental Architecture:** ARM64
-- **Kernel:** Linux 6.6.0
-- **Status:** Experimental
+[Architecture](docs/mobile/ARCHITECTURE.md) · [Build and run](docs/mobile/BUILD.md) · [Contributing](CONTRIBUTING.md) · [Telegram](https://t.me/smnOSdev)
 
-## Features
+## Interface
 
-- Linux kernel-based system.
-- Custom initramfs and initialization process.
-- Interactive BusyBox shell.
-- Automatic detection of the `SMN_DATA` storage partition.
-- Automatic mounting of data storage at `/mnt/data`.
-- Basic system information and diagnostic commands.
-- Network configuration support through DHCP.
-- UEFI boot support.
-- Experimental ARM64 graphics support.
-- Custom framebuffer-based SMN startup splash.
+<p align="center">
+  <img src="docs/media/lock.jpg" alt="SMN lock screen in QEMU" width="23%">
+  <img src="docs/media/home.jpg" alt="SMN home screen in QEMU" width="23%">
+  <img src="docs/media/control-center.jpg" alt="SMN Control Center in QEMU" width="23%">
+  <img src="docs/media/second-page.jpg" alt="SMN second home page in QEMU" width="23%">
+</p>
 
-## Download
+These are cropped captures of the December 2026 QEMU development prototype. The header banner is illustrative product artwork, not a photograph of a supported phone.
 
-Download the latest development release:
+## What works today
 
-[SMN OS v0.6-dev](https://github.com/smnOSdev/smn-os/releases/tag/v0.6-dev)
+| Component | Implementation |
+| --- | --- |
+| Boot | ARM64 Linux 6.6.0, BusyBox initramfs, automatic mobile shell startup |
+| SMN Core | Custom PID 1, child supervision, development console, logging and controlled shutdown/reboot |
+| Storage | Verified, uniquely labelled ext4 `SMN_DATA` mount at `/mnt/data`; optional disk |
+| Networking | Basic DHCP configuration for supported virtual network interfaces |
+| Graphics | Native C rendering engine, DRM/KMS, double buffering, fbdev fallback and damage-aware presentation |
+| SMN Home | Lock screen, home pages, folders, launcher, Control Center, settings and gesture navigation |
+| App runtime | Separate trusted Files and Settings worker processes; asynchronous IPC and shared pixel surfaces |
+| Task manager | Recent apps, background retention, same-process resume and closing tasks |
+| File Manager | Real directory navigation, storage information, paging and text/binary previews |
 
-Release assets:
+Not every icon represents a working app. The application runtime currently registers Files and Settings. Battery and weather information depend on available system data.
 
-- `smn-os-x86_64.iso` — bootable operating system image.
-- `disk.img` — ext4 data disk image with the `SMN_DATA` label.
+## How it is built
 
-## Running in QEMU — x86_64
+```mermaid
+flowchart TD
+    K["Linux kernel · ARM64"] --> B["Early init · storage and runtime"]
+    B --> C["SMN Core · PID 1"]
+    C --> H["SMN Home · shell and task manager"]
+    C --> S["Supervised services"]
+    H --> G["SMN graphics · DRM/KMS or fbdev"]
+    H --> I["Input · evdev"]
+    H <-->|"Async IPC + shared surfaces"| F["Files worker"]
+    H <-->|"Async IPC + shared surfaces"| A["Settings worker"]
+```
 
-Run the following command from the project directory:
+SMN Home owns the display and input. Workers have independent address spaces and can retain their application state in the background. This is an early runtime, not yet a general-purpose or sandboxed third-party application platform.
+
+See [architecture](docs/mobile/ARCHITECTURE.md) and [IPC protocol](mobile/ui/home/APP_IPC.md).
+
+## Try the prototype
+
+Clone the mobile development branch:
 
 ```bash
-qemu-system-x86_64 \
-  -m 2048 \
-  -cdrom build-x86_64/smn-os-x86_64.iso \
-  -drive file=images/disk.img,format=raw,if=virtio \
-  -boot order=d \
-  -nic none \
-  -display none \
-  -serial stdio
+git clone --branch mobile-dev https://github.com/smnOSdev/smn-os.git
+cd smn-os
 ```
 
-The interactive shell should appear after booting.
-
-To exit QEMU, press `Ctrl+A`, then `X`.
-
-## ARM64 Mobile Graphics Prototype
-
-SMN OS includes an experimental ARM64 development target for exploring graphical startup and future mobile interface development.
-
-### Current capabilities
-
-- ARM64 Linux kernel booting in QEMU.
-- VirtIO GPU framebuffer initialization.
-- Framebuffer device detection through `/dev/fb0`.
-- Custom SMN graphical splash screen.
-- Automatic splash execution during initramfs startup.
-- Interactive shell available after the splash screen.
-
-### Graphics design
-
-The current splash prototype explores:
-
-- Dark navy visual theme.
-- Blue and violet accents.
-- Translucent interface elements.
-- Custom SMN branding.
-- Framebuffer-based rendering.
-
-This is an early graphics prototype, not a complete desktop or mobile interface.
-
-### Build ARM64 initramfs
-
-From the project directory:
+Run the host-side tests with GCC and Make:
 
 ```bash
-./mobile/graphics/build-initramfs.sh
+make -C mobile/ui/home host test
 ```
 
-The script checks the init script, verifies required files, builds the compressed initramfs archive, and checks archive integrity.
-
-Output:
-
-```text
-build-arm64/mobile-graphics/initramfs-splash-auto.cpio.gz
-```
-
-### Run ARM64 prototype in QEMU
+On a prepared ARM64 development environment with the required kernel and BusyBox inputs:
 
 ```bash
-qemu-system-aarch64 \
-  -M virt \
-  -cpu cortex-a53 \
-  -m 768M \
-  -accel tcg,thread=multi \
-  -display gtk,gl=off \
-  -serial stdio \
-  -monitor none \
-  -no-reboot \
-  -kernel build-arm64/mobile-graphics/arch/arm64/boot/Image \
-  -initrd build-arm64/mobile-graphics/initramfs-splash-auto.cpio.gz \
-  -device virtio-gpu-pci \
-  -device virtio-keyboard-pci \
-  -device virtio-tablet-pci \
-  -nic user,model=virtio-net-pci \
-  -append "console=ttyAMA0,115200 rdinit=/init loglevel=3"
+./mobile/boot/build-initramfs.sh
+bash scripts/run-mobile.sh none
 ```
 
-The graphical splash should appear automatically during startup, followed by the interactive shell in the QEMU terminal.
+The mobile boot environment also supports a persistent test disk. See the [build guide](docs/mobile/BUILD.md) for required artifacts, storage preparation and launch options. A completely self-contained ARM64 clean-clone build is not yet documented or verified.
 
-**Note:** ARM64 graphics support is experimental and currently tested in QEMU. Physical ARM64 hardware compatibility has not yet been established.
+The historical x86_64 release is available as [v0.6-dev](https://github.com/smnOSdev/smn-os/releases/tag/v0.6-dev). It is not the current mobile image.
 
-## System Commands
+## Validation
 
-| Command | Description |
-|---|---|
-| `smn-info` | Display system information |
-| `smn-help` | Show available commands |
-| `smn-check` | Check system components and storage |
-| `smn-net` | Display network information |
-| `smn-log` | Work with system logs |
+The mobile host test suite has passed across four interface sizes (240×320, 360×640, 536×960, 720×1280). It covers input, lock gestures, rendering, motion, simulated KMS sessions, filesystem navigation and asynchronous application lifecycle behavior.
 
-## Testing
-
-### x86_64
-
-The v0.6-dev release has been tested in QEMU.
-
-Verified:
-
-- Linux kernel boot.
-- Interactive shell startup.
-- proc, sys, and dev filesystem mounting.
-- VirtIO disk detection.
-- Automatic `SMN_DATA` mounting.
-- Basic system diagnostic commands.
-
-### ARM64
-
-The experimental mobile graphics prototype has been tested in QEMU.
-
-Verified:
-
-- ARM64 Linux kernel boot.
-- VirtIO GPU framebuffer initialization.
-- Custom graphical splash rendering.
-- Automatic splash startup through initramfs.
-- Interactive shell availability after splash.
-
-Not yet verified:
-- Physical ARM64 hardware compatibility.
-- Production mobile graphics performance.
-- Complete graphical user interface.
-- Touchscreen support on physical devices.
-
-## Project Structure
-
-```text
-smn-os/
-├── docs/
-├── mobile/
-│   └── graphics/
-│       ├── smn-splash.c
-│       └── build-initramfs.sh
-├── rootfs/
-│   ├── bin/
-│   ├── etc/
-│   ├── init
-│   └── usr/
-├── scripts/
-├── images/
-├── build-arm64/
-├── build-x86_64/
-├── README.md
-└── LICENSE
-```
+Simulated KMS testing at 90 Hz checks scheduled transitions and coherent frames. This is not a claim of measured 90 FPS on a physical device. Hardware compatibility, sustained performance, thermal behavior and battery life remain unverified.
 
 ## Roadmap
 
-- [x] Initial x86_64 boot environment
-- [x] Interactive shell
-- [x] Basic system utilities
-- [x] Storage detection
-- [x] Automatic data partition mounting
-- [x] x86_64 QEMU testing
-- [x] ARM64 kernel boot in QEMU
-- [x] ARM64 framebuffer initialization
-- [x] Custom graphical splash screen
-- [x] Automatic splash startup
-- [x] ARM64 initramfs build script
-- [ ] Physical hardware testing
-- [ ] Network testing
-- [ ] Improved hardware compatibility
-- [ ] Touchscreen input support
-- [ ] Graphical user interface
-- [ ] Mobile window and application system
-- [ ] More system utilities
+- [x] Linux boot, initramfs and persistent storage
+- [x] ARM64 QEMU mobile shell and graphics engine
+- [x] SMN Core process supervision
+- [x] DRM/KMS and mobile input infrastructure
+- [x] Lock screen, launcher, Control Center and Settings
+- [x] Separate application workers, async IPC and task management
+- [x] Functional File Manager prototype
+- [ ] Reproducible clean-clone ARM64 build and CI
+- [ ] Independent application service and stronger process isolation
+- [ ] Application manifests, permissions and packaging
+- [ ] Notifications, audio and power management
+- [ ] GPU/compositor performance and real-device profiling
+- [ ] Physical smartphone selection, touchscreen and driver bring-up
+- [ ] Cellular connectivity and broader app ecosystem
 
-## Contributing
+## Get involved
 
-Contributions, bug reports, suggestions, and testing feedback are welcome.
+SMN OS is an experimental project. Contributions, reproducible bug reports, architecture feedback and testing are welcome.
 
-Feel free to open an issue or submit a pull request.
+- [GitHub issues](https://github.com/smnOSdev/smn-os/issues)
+- [Contribution guide](CONTRIBUTING.md)
+- [Development updates and community on Telegram](https://t.me/smnOSdev)
 
 ## License
 
-This project is distributed under the license specified in the `LICENSE` file.
+See the repository [LICENSE](LICENSE) (GNU GPL v3) and the applicable upstream and third-party licenses for bundled components.
 
 ---
 
-**SMN OS — Built step by step.**
+**SMN OS — built step by step.**

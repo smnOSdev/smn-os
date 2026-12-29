@@ -1,102 +1,99 @@
-# SMN Mobile — Initial Architecture
+# SMN OS mobile architecture
 
-## 1. Project Vision
+**Status:** experimental ARM64 mobile prototype in QEMU. This document describes the implemented development architecture, not a finished smartphone OS.
 
-SMN Mobile is an independent mobile operating system
-built on the Linux kernel.
+## 1. Design goals
 
-It will have its own system services, user interface,
-application environment and device integration.
+- Use Linux kernel facilities rather than reimplement kernel scheduling, memory management or drivers.
+- Keep the mobile shell responsive while applications perform their own work.
+- Preserve a distinct visual identity with adaptive glass effects and predictable animation cost.
+- Build a maintainable testable system before device-specific bring-up.
 
-It is not intended to be an Android launcher or theme.
+## 2. Runtime
 
-## 2. Development Principles
+```text
+Linux kernel
+  |
+  /init (early userspace)
+  |-- runtime filesystems and device discovery
+  |-- validated optional SMN_DATA mount
+  |
+  exec /bin/smn-core (PID 1)
+    |-- logging / service supervision
+    |-- network setup
+    |-- development console when appropriate
+    |
+    +-- /bin/smn-home
+          |-- display: SMN GFX -> DRM/KMS or fbdev
+          |-- input: Linux evdev
+          |-- launcher / lock / Control Center / Recents
+          |-- app manager and asynchronous IPC
+          |     |-- Files worker
+          |     +-- Settings worker
+          +-- saved preferences and app snapshots
+```
 
-- Linux kernel with ARM64 as the primary target.
-- Independent system userspace.
-- Own system service architecture.
-- Own graphical user environment.
-- Modular hardware support.
-- Reproducible builds and automated testing.
-- Preserve existing SMN OS development history.
+### Linux and early boot
 
-## 3. System Architecture
-
-### Kernel Layer
-- Linux ARM64 kernel
-- Device Tree
-- Memory and process management
-- Device drivers
-- Power management
+The ARM64 target boots Linux 6.6.0 using an initramfs and BusyBox userspace. Early boot prepares the runtime environment, detects a uniquely labelled ext4 `SMN_DATA` filesystem, and mounts it at `/mnt/data`. When no unique matching filesystem is available, the system can continue without persistent storage.
 
 ### SMN Core
-- PID 1 and system initialization
-- Filesystem management
-- Device management
-- Logging
-- User and permission management
-- Service supervision
 
-### SMN Services
-- Display service
-- Input service
-- Network service
-- Audio service
-- Power service
-- Storage service
-- Notification service
+`mobile/core/smn-core.c` implements the PID 1 supervisor. It starts the shell, manages supervised processes, handles child exits and coordinates controlled shutdown and reboot. `smnctl` provides development control commands. Logging and basic network configuration are separate service or utility functions.
 
-### SMN Graphics
-- DRM/KMS
-- GPU support
-- Graphics rendering
-- Wayland-based graphics architecture evaluation
+### Graphics and input
 
-### SMN UI
-- Home screen
-- Lock screen
-- Settings
-- Notifications
-- Touch navigation
-- Application launcher
+`mobile/graphics/engine/` contains the native graphics engine and KMS backend. The shell renders through DRM/KMS where available, using XRGB8888 buffers and page-flip handling, with a framebuffer fallback. Motion and damage-aware updates aim to reduce redundant work.
 
-### SMN Apps
-- Application model
-- Application permissions
-- System APIs
-- Developer SDK
+Linux evdev provides relative and absolute pointer input, along with keyboard events. Physical touchscreen behavior is still unverified.
 
-## 4. Initial Development Platform
+### Interface
 
-QEMU ARM64 virt.
+`mobile/ui/home/` contains the home shell, font rendering, lock screen, motion, Control Center, preferences and task view. The shell also owns display presentation and input routing. An isolated compositor or independent window server is not yet implemented.
 
-This is a development and testing platform.
-It does not represent compatibility with physical smartphones.
+## 3. Application runtime
 
-## 5. Development Milestones
+The initial runtime supports two trusted built-in applications (Files and Settings). Each runs in its own executable and address space.
 
-1. Audit and recover existing ARM64 components.
-2. Establish a reproducible ARM64 build.
-3. Boot SMN Core in QEMU.
-4. Implement system service supervision.
-5. Establish graphics and input infrastructure.
-6. Develop SMN UI.
-7. Select a physical smartphone and investigate its hardware.
-8. Develop device-specific support.
+- Private Unix `SOCK_SEQPACKET` connections carry application messages.
+- Protocol v2 validates magic, version, application ID and sequence.
+- Sealed-size memfd surfaces carry rendered pixels. The shell maps them read-only and copies committed frames into private stable snapshots.
+- One pending nonblocking request per application; IPC and input descriptors share the event loop.
+- Worker replies never block the shell UI loop. A pending request has a 3500 ms monotonic deadline.
+- Background tasks retain process identity and navigation state; idle workers normally sleep.
+- Recent apps uses snapshots of committed application surfaces.
+- A failed foreground worker causes recovery to Home; an exited background worker is removed.
 
-## 6. Current Limitations
+See [APP_IPC.md](../../mobile/ui/home/APP_IPC.md) for protocol details, lifecycle and tests.
 
-- Smartphone model not selected.
-- Physical device support not established.
-- Mobile graphics stack not implemented.
-- Touchscreen support not established.
-- Cellular modem integration not implemented.
-- Application framework not implemented.
+## 4. Storage and security boundaries
 
-## 7. Existing Project Preservation
+The optional data image is a development ext4 volume. Files supports directory traversal within its implemented scope, storage information, and text/binary preview; traversal and symlink rejection are tested.
 
-The existing x86_64 SMN OS v0.6-dev remains preserved
-on the main branch.
+Separate process address spaces and bounded IPC improve reliability, but do not constitute a permission sandbox. The prototype does not yet implement third-party app authorization, UID isolation, an app package manager, an SDK, an independent app service or a general multi-window compositor. Since the current app manager belongs to Home, a shell failure can lose retained tasks.
 
-Mobile development takes place on mobile-dev.
-Existing ARM64 artifacts must be audited before reuse.
+## 5. Validation and next steps
+
+Host tests cover layout sizes, lock/input gestures, motion endpoints, realistic directory operations, IPC timeouts, frozen workers, process retention and crash recovery. The simulated KMS session tests coherent frames at a scheduled 90 Hz; actual screen refresh and sustained FPS require separate measurement.
+
+Priority work:
+
+1. Document and automate the full reproducible ARM64 kernel/rootfs build; run tests in CI.
+2. Move application lifecycle management toward a dedicated service with a documented stable interface.
+3. Establish app identities, permission checks and resource limits.
+4. Profile end-to-end latency and actual frame pacing, then improve graphics and memory use.
+5. Add system services for notifications, audio and power as required.
+6. Select a smartphone and evaluate display, touch, storage, drivers and power management before attempting a port.
+
+## 6. Source layout
+
+| Path | Responsibility |
+| --- | --- |
+| `mobile/boot/` | Mobile early init and initramfs packaging |
+| `mobile/core/` | PID 1 supervisor and system control |
+| `mobile/graphics/engine/` | Rendering, framebuffer and KMS backend |
+| `mobile/ui/home/` | Mobile shell, app runtime, workers, assets and tests |
+| `rootfs/` | Basic userspace and system utilities |
+| `scripts/run-mobile.sh` | ARM64 QEMU launch and storage scenarios |
+
+The earlier x86_64 prototype is preserved on the main branch.
