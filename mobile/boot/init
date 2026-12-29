@@ -1,5 +1,6 @@
 #!/bin/sh
 mount -t proc none /proc
+read -r SMN_INIT_UPTIME _ < /proc/uptime || SMN_INIT_UPTIME=unknown
 mount -t sysfs none /sys
 mount -t devtmpfs none /dev
 
@@ -16,6 +17,29 @@ else
     echo "smn: warning - runtime filesystem unavailable"
 fi
 
+# Boot timings use uptime, not the wall clock or time zone.
+boot_mark() {
+    [ -d /run/smn ] || return 0
+    read -r elapsed _ < /proc/uptime || return 0
+    printf '%s %s\n' "$elapsed" "$1" >> /run/smn/boot-times.log
+}
+
+if [ -d /run/smn ]; then
+    printf '%s init_enter\n' "$SMN_INIT_UPTIME" > /run/smn/boot-times.log
+fi
+boot_mark runtime_ready
+
+# Development VM overrides. Keep the kernel/RTC clock in UTC.
+TZ=UTC0
+SMN_HOST_POINTER=0
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        smn.tz=*) TZ="${arg#smn.tz=}" ;;
+        smn.host_pointer=1) SMN_HOST_POINTER=1 ;;
+    esac
+done
+export TZ SMN_HOST_POINTER
+
 export HOME=/root
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 mkdir -p /root
@@ -26,12 +50,9 @@ fi
 
 ip link set lo up 2>/dev/null || ifconfig lo up 2>/dev/null || true
 
-if ip link show eth0 >/dev/null 2>&1; then
-  ip link set eth0 up 2>/dev/null || true
-  if command -v udhcpc >/dev/null 2>&1; then
-    udhcpc -i eth0 -n -q 2>/dev/null || true
-  fi
-fi
+# SMN Core starts eth0 DHCP as a supervised, non-blocking child.
+# Do not delay the storage mount or Home for a missing network lease.
+boot_mark storage_begin
 
 # Mount only the designated SMN data filesystem.
 DATA_DEV=""
@@ -77,6 +98,8 @@ else
     echo "smn: running without persistent storage"
 fi
 
+boot_mark storage_done
+
 command -v smn-info >/dev/null 2>&1 && smn-info
 # Start SMN Home after the data partition is mounted.
 i=0
@@ -85,5 +108,11 @@ while [ ! -c /dev/fb0 ] && [ "$i" -lt 15 ]; do
   i=$((i + 1))
 done
 
+# Stop fbcon's blinking text cursor from overwriting the Home framebuffer.
+if [ -w /sys/class/graphics/fbcon/cursor_blink ]; then
+    echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null || true
+fi
+
+boot_mark core_exec
 echo "smn: starting SMN Core"
 exec /bin/smn-core

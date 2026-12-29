@@ -29,6 +29,8 @@ int smn_settings_save(const SMNSettingsState *state);
 
 void smn_settings_init(SMNSettingsState *state);
 
+void smn_settings_release_fonts(void);
+
 int smn_settings_render(
     SMNGfx *gfx,
     const SMNSettingsState *state

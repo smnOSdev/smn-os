@@ -1,4 +1,5 @@
 #include "smn-gfx.h"
+#include "smn-kms.h"
 
 #include <fcntl.h>
 #include <limits.h>
@@ -8,6 +9,9 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 
 
 static int valid_field(struct fb_bitfield field, int required)
@@ -68,14 +72,10 @@ static uint32_t pack_channel(unsigned value,
 }
 
 
-int smn_gfx_init(SMNGfx *gfx)
+static int init_fbdev(SMNGfx *gfx)
 {
-    if (!gfx)
-        return -1;
-
-    memset(gfx, 0, sizeof(*gfx));
-    gfx->fd = -1;
-
+    memset(gfx,0,sizeof(*gfx));
+    gfx->fd=-1;
     gfx->fd = open("/dev/fb0", O_RDWR);
 
     if (gfx->fd < 0) {
@@ -193,8 +193,27 @@ int smn_gfx_init(SMNGfx *gfx)
            gfx->width,
            gfx->height,
            gfx->var.bits_per_pixel);
+    printf("SMN GFX: fb %.16s pitch=%u offset=%u,%u R=%u:%u G=%u:%u B=%u:%u A=%u:%u\n",
+           gfx->fix.id,gfx->fix.line_length,gfx->var.xoffset,gfx->var.yoffset,
+           gfx->var.red.offset,gfx->var.red.length,
+           gfx->var.green.offset,gfx->var.green.length,
+           gfx->var.blue.offset,gfx->var.blue.length,
+           gfx->var.transp.offset,gfx->var.transp.length);
 
     return 0;
+}
+
+int smn_gfx_init(SMNGfx *gfx)
+{
+    if(!gfx)return -1;
+    memset(gfx,0,sizeof(*gfx));
+    gfx->fd=-1;
+    const char *backend=getenv("SMN_GFX_BACKEND");
+    if(!backend || strcmp(backend,"fbdev")){
+        if(smn_kms_init(gfx)==0)return 0;
+        puts("SMN GFX: KMS unavailable, using framebuffer");
+    }
+    return init_fbdev(gfx);
 }
 
 void smn_gfx_destroy(SMNGfx *gfx)
@@ -202,8 +221,12 @@ void smn_gfx_destroy(SMNGfx *gfx)
     if (!gfx)
         return;
 
+    smn_kms_destroy(gfx);
     free(gfx->canvas);
     gfx->canvas = NULL;
+    free(gfx->damage_shadow);
+    gfx->damage_shadow = NULL;
+    gfx->damage_valid = 0;
 
     if (gfx->framebuffer)
         munmap(gfx->framebuffer, gfx->framebuffer_size);
@@ -442,10 +465,82 @@ void smn_gfx_line(SMNGfx *gfx,
     }
 }
 
+int smn_gfx_enable_damage(SMNGfx *gfx)
+{
+    if(!gfx || gfx->kms || !gfx->canvas || gfx->width<=0 || gfx->height<=0 ||
+       (size_t)gfx->width>2097152U/(size_t)gfx->height)return -1;
+    size_t n=(size_t)gfx->width*(size_t)gfx->height;
+    if(gfx->damage_shadow && gfx->damage_width==gfx->width &&
+       gfx->damage_height==gfx->height)return 0;
+    uint32_t *shadow=malloc(n*sizeof(*shadow));
+    if(!shadow)return -1;
+    free(gfx->damage_shadow);
+    gfx->damage_shadow=shadow;
+    gfx->damage_width=gfx->width;
+    gfx->damage_height=gfx->height;
+    gfx->damage_valid=0;
+    return 0;
+}
+
+/* Call when another process writes the display or its format changes. */
+void smn_gfx_invalidate_damage(SMNGfx *gfx)
+{
+    if(gfx)gfx->damage_valid=0;
+}
+
+/* Pack in ordinary RAM, then transfer contiguous groups to the mapped
+ * framebuffer. This avoids per-pixel stores and repeated 64-bit scaling
+ * on exotic framebuffer formats. */
+static void pack_rgb888(uint32_t *out,const uint32_t *src,size_t n,uint32_t alpha)
+{
+    size_t i=0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    const uint32x4_t mask=vdupq_n_u32(0x00FFFFFFU);
+    const uint32x4_t av=vdupq_n_u32(alpha);
+    for(;n-i>=4;i+=4)
+        vst1q_u32(out+i,vorrq_u32(vandq_u32(vld1q_u32(src+i),mask),av));
+#endif
+    for(;i<n;i++)out[i]=(src[i]&0x00FFFFFFU)|alpha;
+}
+
+/* On runtime failure, release KMS instead of reusing a potentially
+ * scanning-out buffer. Continue on fbdev if its size matches this canvas. */
+static int recover_fbdev(SMNGfx *gfx)
+{
+    smn_kms_destroy(gfx);
+    SMNGfx fallback;
+    if(init_fbdev(&fallback)<0)return -1;
+    if(fallback.width!=gfx->width || fallback.height!=gfx->height){
+        fprintf(stderr,"SMN GFX: fallback has different size; restart Home with fbdev\n");
+        smn_gfx_destroy(&fallback);
+        return -1;
+    }
+    memcpy(fallback.canvas,gfx->canvas,(size_t)gfx->width*(size_t)gfx->height*4U);
+    smn_gfx_destroy(gfx);
+    *gfx=fallback;
+    (void)smn_gfx_enable_damage(gfx);
+    puts("SMN GFX: recovered on framebuffer");
+    return smn_gfx_present(gfx);
+}
+
 int smn_gfx_present_rect(SMNGfx *gfx,
                           int x, int y,
                           int rect_width, int rect_height)
 {
+    if(gfx)gfx->last_present_pixels=0;
+    if(gfx && gfx->kms){
+        if(rect_width<=0 || rect_height<=0)return -1;
+        if((int64_t)x+rect_width<=0 || (int64_t)y+rect_height<=0 ||
+           x>=gfx->width || y>=gfx->height)return 0;
+        int top=y<0?0:y;
+        int64_t bottom=(int64_t)y+rect_height;
+        if(bottom>gfx->height)bottom=gfx->height;
+        /* Present a whole coherent frame while tracking stale rows in
+           both backing buffers; no writes to active scanout. */
+        if(smn_kms_present_rows(gfx,top,(int)(bottom-top))==0)return 0;
+        fprintf(stderr,"SMN GFX: KMS failed, trying safe framebuffer fallback\n");
+        return recover_fbdev(gfx);
+    }
     if (!gfx || !gfx->canvas || !gfx->framebuffer ||
         gfx->width <= 0 || gfx->height <= 0 ||
         gfx->fix.line_length == 0 ||
@@ -529,30 +624,63 @@ int smn_gfx_present_rect(SMNGfx *gfx,
     if (required_size > gfx->framebuffer_size)
         return -1;
 
-    for (size_t row = 0; row < copy_height; ++row) {
-        size_t source_index =
-            (source_y + row) * canvas_width + source_x;
-
-        size_t row_offset =
-            (y_start + row) * pitch;
-
-        for (size_t col = 0; col < copy_width; ++col) {
-            size_t offset =
-                row_offset +
-                (x_start + col) * sizeof(uint32_t);
-
-            uint32_t c = gfx->canvas[source_index + col];
-
-            uint32_t pixel =
-                pack_channel((c >> 16) & 255U, gfx->var.red) |
-                pack_channel((c >> 8) & 255U, gfx->var.green) |
-                pack_channel(c & 255U, gfx->var.blue) |
-                pack_channel(255U, gfx->var.transp);
-
-            memcpy(gfx->framebuffer + offset,
-                   &pixel, sizeof(pixel));
+    if(!valid_fb_format(&gfx->var))return -1;
+    const int fast=gfx->var.red.offset==16 && gfx->var.red.length==8 &&
+        gfx->var.green.offset==8 && gfx->var.green.length==8 &&
+        gfx->var.blue.offset==0 && gfx->var.blue.length==8 &&
+        (!gfx->var.transp.length ||
+         (gfx->var.transp.offset==24 && gfx->var.transp.length==8));
+    const uint32_t alpha=pack_channel(255U,gfx->var.transp);
+    uint32_t red[256],green[256],blue[256];
+    if(!fast){
+        for(unsigned i=0;i<256;i++){
+            red[i]=pack_channel(i,gfx->var.red);
+            green[i]=pack_channel(i,gfx->var.green);
+            blue[i]=pack_channel(i,gfx->var.blue);
         }
     }
+    int track=gfx->damage_shadow && gfx->damage_width==gfx->width &&
+              gfx->damage_height==gfx->height;
+    if(!track)gfx->damage_valid=0;
+    enum { CHUNK=1024, EDGE=32 };
+    uint32_t packed[CHUNK];
+    for(size_t row=0;row<copy_height;row++){
+        size_t index=(source_y+row)*canvas_width+source_x;
+        const uint32_t *src=gfx->canvas+index;
+        uint32_t *old=track?gfx->damage_shadow+index:NULL;
+        size_t lo=0,hi=copy_width;
+        if(track && gfx->damage_valid){
+            if(memcmp(src,old,copy_width*sizeof(*src))==0)continue;
+            /* Coarse edge trimming is bounded; a changed row is otherwise
+               transferred as one contiguous span. */
+            while(hi-lo>=EDGE &&
+                  memcmp(src+lo,old+lo,EDGE*sizeof(*src))==0)lo+=EDGE;
+            while(hi-lo>=EDGE &&
+                  memcmp(src+hi-EDGE,old+hi-EDGE,EDGE*sizeof(*src))==0)hi-=EDGE;
+        }
+        if(hi<=lo)continue;
+        uint8_t *dst=gfx->framebuffer+(y_start+row)*pitch+(x_start+lo)*4U;
+        for(size_t at=lo;at<hi;){
+            size_t count=hi-at;
+            if(count>CHUNK)count=CHUNK;
+            if(fast)
+                pack_rgb888(packed,src+at,count,alpha);
+            else
+                for(size_t i=0;i<count;i++){
+                    uint32_t c=src[at+i];
+                    packed[i]=red[(c>>16)&255U]|green[(c>>8)&255U]|
+                              blue[c&255U]|alpha;
+                }
+            memcpy(dst+(at-lo)*sizeof(*packed),packed,count*sizeof(*packed));
+            at+=count;
+        }
+        if(track)memcpy(old+lo,src+lo,(hi-lo)*sizeof(*src));
+        gfx->last_present_pixels+=hi-lo;
+    }
+    /* A partial first present cannot establish a full-screen baseline. */
+    if(track && source_x==0 && source_y==0 &&
+       copy_width==canvas_width && copy_height==canvas_height)
+        gfx->damage_valid=1;
 
     return 0;
 }

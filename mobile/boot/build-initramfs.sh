@@ -22,6 +22,10 @@ CORE_BIN="$BUILD/core/smn-core"
 
 test -x "$BUSYBOX"
 test -x "$HOME_BIN"
+for app in smn-files-app smn-settings-app; do
+    test -x "$BUILD/home/$app"
+    file "$BUILD/home/$app" | grep 'ARM aarch64'
+done
 test -x "$CORE_BIN"
 
 file "$BUSYBOX" | grep 'ARM aarch64'
@@ -75,7 +79,7 @@ for name in hostname os-release profile; do
     install -m 0644 "$BASE/etc/$name" "$STAGE/etc/$name"
 done
 
-for name in smn-help smn-info smn-log smn-net; do
+for name in smn-help smn-info smn-log smn-net smn-perf; do
     install -m 0755 \
         "$BASE/usr/local/bin/$name" \
         "$STAGE/usr/local/bin/$name"
@@ -94,17 +98,23 @@ install -m 0755 \
 # SMN boot and graphical shell.
 install -m 0755 "$ROOT/mobile/boot/init" "$STAGE/init"
 install -m 0755 "$HOME_BIN" "$STAGE/bin/smn-home"
+for app in smn-files-app smn-settings-app; do
+    install -m 0755 "$BUILD/home/$app" "$STAGE/bin/$app"
+done
 install -m 0755 "$CORE_BIN" "$STAGE/bin/smn-core"
 install -m 0755 "$ROOT/mobile/core/smnctl" "$STAGE/bin/smnctl"
 
 # Interface resources.
 install -m 0644 "$HOME_SRC/fonts/"*.ttf "$STAGE/usr/share/smn/"
 install -m 0644 "$HOME_SRC/fonts/DEJAVU-LICENSE" "$STAGE/usr/share/smn/"
+install -m 0644 "$HOME_SRC/fonts/MANROPE-LICENSE" "$STAGE/usr/share/smn/"
 install -m 0644 "$HOME_SRC/third_party/STB-LICENSE" "$STAGE/usr/share/smn/"
 
 install -m 0644 \
     "$HOME_SRC/smn-wallpaper.ppm" \
     "$STAGE/usr/share/smn/wallpaper.ppm"
+
+install -m 0644 "$HOME_SRC/assets/"tide-*.ppm "$STAGE/usr/share/smn/"
 
 echo "===== PACKING INITRAMFS ====="
 

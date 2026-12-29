@@ -5,6 +5,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
@@ -45,6 +46,62 @@ static int setup_signals(void)
     return 0;
 }
 
+/* Mark real milestones, not estimated boot durations. */
+static void boot_mark(const char *stage)
+{
+    FILE *uptime = fopen("/proc/uptime", "r");
+    if (!uptime)
+        return;
+    double elapsed;
+    int ok = fscanf(uptime, "%lf", &elapsed);
+    fclose(uptime);
+    if (ok != 1)
+        return;
+
+    FILE *log = fopen("/run/smn/boot-times.log", "a");
+    if (!log)
+        return;
+    fprintf(log, "%.2f %s\n", elapsed, stage);
+    fclose(log);
+}
+
+static int remaining_until(const struct timespec *deadline,
+                           struct timespec *remaining)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+        return -1;
+
+    remaining->tv_sec = deadline->tv_sec - now.tv_sec;
+    remaining->tv_nsec = deadline->tv_nsec - now.tv_nsec;
+    if (remaining->tv_nsec < 0) {
+        remaining->tv_sec--;
+        remaining->tv_nsec += 1000000000L;
+    }
+
+    return remaining->tv_sec > 0 ||
+           (remaining->tv_sec == 0 && remaining->tv_nsec > 0);
+}
+
+/* Retry backoff is interruptible by power requests. */
+static void retry_delay(void)
+{
+    struct timespec deadline, remaining;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) < 0)
+        return;
+    deadline.tv_sec += 1;
+
+    while (remaining_until(&deadline, &remaining) > 0) {
+        int sig = sigtimedwait(&watched, NULL, &remaining);
+        if (sig == SIGTERM || sig == SIGUSR2) {
+            power_request = sig;
+            return;
+        }
+        if (sig < 0 && errno != EINTR)
+            return;
+    }
+}
+
 static pid_t spawn_process(char *const argv[])
 {
     pid_t pid = fork();
@@ -83,6 +140,9 @@ static int run_process(char *const argv[])
 
     if (pid < 0)
         return -1;
+
+    if (strcmp(argv[0], "/bin/smn-home") == 0)
+        boot_mark("home_spawn");
 
     for (;;) {
         smn_services_start_due(spawn_process);
@@ -134,24 +194,29 @@ static int run_process(char *const argv[])
     }
 }
 
+/* Reap immediately on SIGCHLD; keep the existing three-second limit. */
 static void wait_for_children(void)
 {
-    const struct timespec delay = {
-        .tv_sec = 0,
-        .tv_nsec = 100000000L
-    };
+    struct timespec deadline, remaining;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) < 0)
+        return;
+    deadline.tv_sec += 3;
 
-    for (int i = 0; i < 30; ++i) {
+    for (;;) {
         pid_t child;
-
         do {
             child = waitpid(-1, NULL, WNOHANG);
-        } while (child > 0);
+        } while (child > 0 || (child < 0 && errno == EINTR));
 
-        if (child < 0 && errno == ECHILD)
+        if (child < 0)
+            return;
+        if (remaining_until(&deadline, &remaining) <= 0)
             return;
 
-        nanosleep(&delay, NULL);
+        /* The signals are blocked. There is no waitpid/sleep race. */
+        int sig = sigtimedwait(&watched, NULL, &remaining);
+        if (sig < 0 && errno != EINTR)
+            return;
     }
 }
 
@@ -208,8 +273,20 @@ int main(void)
             sleep(1);
     }
 
-    puts("SMN CORE v0.3");
+    puts("SMN CORE v0.4");
     puts("SMN CORE: PID 1 running");
+
+    boot_mark("core_ready");
+
+    /* Use an ordinary child of PID 1 so DHCP cannot hold up Home.
+       The existing child reaping and shutdown paths manage this job. */
+    if (access("/sys/class/net/eth0", F_OK) == 0) {
+        char *network[] = {
+            "/usr/local/bin/smn-net", "boot", "eth0", NULL
+        };
+        if (spawn_process(network) > 0)
+            boot_mark("network_spawn");
+    }
 
     struct stat fb;
 
@@ -232,7 +309,7 @@ int main(void)
             }
 
             puts("SMN CORE: Home failed");
-            sleep(1);
+            retry_delay();
         }
     }
 
@@ -249,7 +326,7 @@ int main(void)
 
         if (!power_request) {
             puts("SMN CORE: restarting development console");
-            sleep(1);
+            retry_delay();
         }
     }
 

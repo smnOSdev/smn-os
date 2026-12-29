@@ -18,6 +18,16 @@ case "$MODE" in
     status)
         show_status
         ;;
+    boot)
+        # One bounded discovery attempt, launched by SMN Core.
+        # No daemonization: PID 1 can reap and terminate this child.
+        ip link set dev "$IFACE" up 2>/dev/null ||
+            ifconfig "$IFACE" up 2>/dev/null || exit 1
+        if command -v udhcpc >/dev/null 2>&1; then
+            exec udhcpc -i "$IFACE" -f -n -q -t 3 -T 2
+        fi
+        exit 0
+        ;;
     up)
         ip link set dev "$IFACE" up 2>/dev/null || ifconfig "$IFACE" up 2>/dev/null
         if command -v udhcpc >/dev/null 2>&1; then

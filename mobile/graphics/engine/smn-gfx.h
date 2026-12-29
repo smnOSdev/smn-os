@@ -28,6 +28,18 @@ typedef struct {
     size_t framebuffer_size;
 
     uint32_t *canvas;
+    /* Optional last submitted frame, in ordinary RAM (never read fb0).
+       Enable only while this process exclusively owns a stable framebuffer. */
+    uint32_t *damage_shadow;
+    int damage_width, damage_height, damage_valid;
+    size_t last_present_pixels;
+
+    /* DRM/KMS owns its own mapped scanout buffers. When non-NULL,
+       framebuffer is not a drawable fbdev mapping. */
+    struct SMNKms *kms;
+    int refresh_hz;
+    uint64_t completed_flips, last_flip_us;
+    uint32_t last_flip_sequence;
 
     struct fb_var_screeninfo var;
     struct fb_fix_screeninfo fix;
@@ -78,6 +90,8 @@ void smn_gfx_line(SMNGfx *gfx,
                   uint32_t color, uint8_t alpha);
 
 
+int smn_gfx_enable_damage(SMNGfx *gfx);
+void smn_gfx_invalidate_damage(SMNGfx *gfx);
 int smn_gfx_present_rect(SMNGfx *gfx,
                           int x, int y,
                           int width, int height);

@@ -1,0 +1,40 @@
+#!/bin/sh
+# Read-only system diagnostics. No background sampler.
+case "${1:-}" in
+    '') ;;
+    --sample) ;;
+    *) echo "Usage: smn-perf [--sample]" >&2; exit 1 ;;
+esac
+
+printf '===== SMN BOOT PHASES (seconds since kernel boot) =====\n'
+if [ -r /run/smn/boot-times.log ]; then
+    cat /run/smn/boot-times.log
+else
+    echo "Boot timings unavailable (old initramfs or /run not mounted)"
+fi
+printf '\n===== MEMORY =====\n'
+awk '/^(MemTotal|MemAvailable|MemFree|SwapTotal|SwapFree|Slab|SReclaimable|Shmem):/ {print}' /proc/meminfo
+printf '\n===== CORE =====\n'
+readlink /proc/1/exe
+awk '{print "PID 1 CPU ticks (user + system):", $14+$15; print "PID 1 threads:", $20}' /proc/1/stat
+printf '\n===== LOAD =====\n'
+cat /proc/loadavg
+
+if [ "${1:-}" = "--sample" ]; then
+    # Aggregate user/system/idle time on all CPU cores; no guessed HZ.
+    cpu_snapshot() {
+        awk '/^cpu / {total=$2+$3+$4+$5+$6+$7+$8+$9; printf "%.0f %.0f\n", total, $5+$6; exit}' /proc/stat
+    }
+    set -- $(cpu_snapshot)
+    before_total=$1
+    before_idle=$2
+    before_core=$(awk '{printf "%.0f\n", $14+$15}' /proc/1/stat)
+    echo
+    echo "Sampling for 5 seconds..."
+    sleep 5
+    set -- $(cpu_snapshot)
+    after_core=$(awk '{printf "%.0f\n", $14+$15}' /proc/1/stat)
+    awk -v total="$(( $1 - before_total ))" -v idle="$(( $2 - before_idle ))" \
+        'BEGIN {if (total>0) printf "CPU busy (all cores): %.1f%%\n", 100*(total-idle)/total; else print "CPU sample unavailable"}'
+    echo "PID 1 CPU ticks during sample: $((after_core-before_core))"
+fi

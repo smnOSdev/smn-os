@@ -89,7 +89,13 @@ static void panel(
     const SMNSettingsState *state,
     int x, int y, int w, int h)
 {
-    unsigned alpha = state->reduce_transparency ? 235U : 175U;
+    if (state->reduce_transparency) {
+        smn_gfx_rounded_rect(g, x, y, w, h, 17, 0x202A3B, 255);
+        smn_gfx_rounded_rect_outline(g, x, y, w, h, 17, 1,
+            state->high_contrast ? 0x8B9DB5 : 0x344155, 255);
+        return;
+    }
+    unsigned alpha = 175U;
 
     smn_gfx_rounded_rect(
         g, x, y + 3, w, h, 17, 0x030810, 70);
@@ -424,7 +430,7 @@ static void render_about(
     struct utsname info;
     char value[128];
     char uptime[64];
-    char memory[64];
+    char memory[144];
     char total[64] = "Unknown";
     char available[64] = "Unknown";
 
@@ -674,6 +680,14 @@ void smn_settings_init(SMNSettingsState *state)
     state->show_cursor = 1;
 }
 
+static SMNFont regular, bold;
+
+void smn_settings_release_fonts(void)
+{
+    smn_font_destroy(&regular);
+    smn_font_destroy(&bold);
+}
+
 int smn_settings_render(
     SMNGfx *g,
     const SMNSettingsState *state)
@@ -681,20 +695,18 @@ int smn_settings_render(
     if (!g || !state || !g->canvas)
         return -1;
 
-    SMNFont regular = {0};
-    SMNFont bold = {0};
 
-    if (load_settings_font(&regular, 0) < 0) {
+
+    if (!regular.info && load_settings_font(&regular, 0) < 0) {
         fprintf(stderr, "SMN SETTINGS: regular font unavailable\n");
         return -1;
     }
 
-    if (load_settings_font(&bold, 1) < 0)
+    if (!bold.info && load_settings_font(&bold, 1) < 0)
         (void)smn_font_load(&bold, "fonts/DejaVuSans.ttf");
 
-    /* Keep the current wallpaper underneath the Settings surface. */
-    smn_gfx_rect(g, 0, 0, g->width, g->height,
-                 BG_COLOR, 215);
+    /* Avoid repeated blending of the previous page into the new one. */
+    smn_gfx_clear(g, BG_COLOR);
 
     switch (state->page) {
     case SMN_SETTINGS_MAIN:
@@ -718,17 +730,10 @@ int smn_settings_render(
         break;
 
     default:
-        smn_font_destroy(&regular);
-        smn_font_destroy(&bold);
         return -1;
     }
 
-    int result = 0;
-
-    smn_font_destroy(&regular);
-    smn_font_destroy(&bold);
-
-    return result;
+    return 0;
 }
 
 int smn_settings_handle_tap(
